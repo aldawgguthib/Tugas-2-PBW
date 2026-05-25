@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stok Bahan Ajar - SITTA</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body>
+  <div id="app">
+    <div class="container">
+      <!-- Header -->
+      <div class="header">
+        <h1><i class="fas fa-boxes"></i> Stok Bahan Ajar</h1>
+        <a href="index.html" class="back-button" data-testid="back-button">
+          <i class="fas fa-home"></i> Kembali ke Beranda
+        </a>
+      </div>
+
+      <div class="main-card">
+        <!-- Alert -->
+        <div v-if="alert.show" :class="['alert', 'alert-' + alert.type]" data-testid="alert-message">
+          <i :class="alert.type === 'success' ? 'fas fa-check-circle' : 'fas fa-exclamation-circle'"></i>
+          {{ alert.message }}
+        </div>
+
+        <!-- Form Tambah/Edit Bahan Ajar -->
+        <div class="form-section">
+          <h3>
+            <i :class="editMode ? 'fas fa-edit' : 'fas fa-plus-circle'"></i>
+            {{ editMode ? 'Edit Bahan Ajar' : 'Tambah Bahan Ajar Baru' }}
+          </h3>
+          
+          <form @submit.prevent="saveBahanAjar">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Kode Mata Kuliah *</label>
+                <input 
+                  type="text" 
+                  v-model="form.kode" 
+                  placeholder="Contoh: EKMA4116"
+                  required
+                  data-testid="input-kode"
+                  :disabled="editMode">
+              </div>
+              
+              <div class="form-group">
+                <label>Judul Mata Kuliah *</label>
+                <input 
+                  type="text" 
+                  v-model="form.judul" 
+                  placeholder="Contoh: Pengantar Manajemen"
+                  required
+                  data-testid="input-judul">
+              </div>
+              
+              <div class="form-group">
+                <label>Kategori *</label>
+                <select v-model="form.kategori" required data-testid="input-kategori">
+                  <option value="">Pilih Kategori</option>
+                  <option v-for="kat in kategoriList" :key="kat" :value="kat">{{ kat }}</option>
+                </select>
+              </div>
+              
+              <div class="form-group">
+                <label>UT-Daerah *</label>
+                <select v-model="form.upbjj" required data-testid="input-upbjj">
+                  <option value="">Pilih UT-Daerah</option>
+                  <option v-for="upbjj in upbjjList" :key="upbjj" :value="upbjj">{{ upbjj }}</option>
+                </select>
+              </div>
+              
+              <div class="form-group">
+                <label>Lokasi Rak *</label>
+                <input 
+                  type="text" 
+                  v-model="form.lokasiRak" 
+                  placeholder="Contoh: R1-A3"
+                  required
+                  data-testid="input-lokasiRak">
+              </div>
+              
+              <div class="form-group">
+                <label>Harga (Rp) *</label>
+                <input 
+                  type="number" 
+                  v-model.number="form.harga" 
+                  placeholder="Contoh: 65000"
+                  min="0"
+                  required
+                  data-testid="input-harga">
+              </div>
+              
+              <div class="form-group">
+                <label>Jumlah Stok *</label>
+                <input 
+                  type="number" 
+                  v-model.number="form.qty" 
+                  placeholder="Contoh: 28"
+                  min="0"
+                  required
+                  data-testid="input-qty">
+              </div>
+              
+              <div class="form-group">
+                <label>Safety Stock *</label>
+                <input 
+                  type="number" 
+                  v-model.number="form.safety" 
+                  placeholder="Contoh: 20"
+                  min="0"
+                  required
+                  data-testid="input-safety">
+              </div>
+              
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label>Catatan</label>
+                <textarea 
+                  v-model="form.catatanHTML" 
+                  placeholder="Catatan tambahan (opsional)"
+                  data-testid="input-catatan"></textarea>
+              </div>
+            </div>
+            
+            <div class="form-actions">
+              <button type="submit" class="btn btn-success" data-testid="btn-save">
+                <i :class="editMode ? 'fas fa-save' : 'fas fa-plus'"></i>
+                {{ editMode ? 'Simpan Perubahan' : 'Tambah Bahan Ajar' }}
+              </button>
+              <button 
+                v-if="editMode" 
+                type="button" 
+                @click="cancelEdit" 
+                class="btn btn-secondary"
+                data-testid="btn-cancel-edit">
+                <i class="fas fa-times"></i> Batal
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Filter Section -->
+        <div class="filter-section">
+          <h3><i class="fas fa-filter"></i> Filter & Sort</h3>
+          
+          <div class="filter-grid">
+            <div class="filter-group">
+              <label>UT-Daerah</label>
+              <select v-model="filter.upbjj" @change="onUpbjjChange" data-testid="filter-upbjj">
+                <option value="">Semua UT-Daerah</option>
+                <option v-for="upbjj in upbjjList" :key="upbjj" :value="upbjj">{{ upbjj }}</option>
+              </select>
+            </div>
+            
+            <div class="filter-group" v-show="filter.upbjj">
+              <label>Kategori</label>
+              <select v-model="filter.kategori" data-testid="filter-kategori">
+                <option value="">Semua Kategori</option>
+                <option v-for="kat in availableKategori" :key="kat" :value="kat">{{ kat }}</option>
+              </select>
+            </div>
+            
+            <div class="filter-group">
+              <label>Sort By</label>
+              <select v-model="filter.sortBy" data-testid="filter-sort">
+                <option value="">Default</option>
+                <option value="judul-asc">Judul (A-Z)</option>
+                <option value="judul-desc">Judul (Z-A)</option>
+                <option value="qty-asc">Stok (Terendah)</option>
+                <option value="qty-desc">Stok (Tertinggi)</option>
+                <option value="harga-asc">Harga (Termurah)</option>
+                <option value="harga-desc">Harga (Termahal)</option>
+              </select>
+            </div>
+          </div>
+          
+          <div class="filter-actions">
+            <label class="checkbox-group">
+              <input type="checkbox" v-model="filter.showLowStock" data-testid="filter-low-stock">
+              <span>Tampilkan stok < safety stock</span>
+            </label>
+            
+            <label class="checkbox-group">
+              <input type="checkbox" v-model="filter.showEmptyStock" data-testid="filter-empty-stock">
+              <span>Tampilkan stok kosong (0)</span>
+            </label>
+            
+            <button @click="resetFilter" class="btn btn-secondary btn-small" data-testid="btn-reset-filter">
+              <i class="fas fa-redo"></i> Reset Filter
+            </button>
+          </div>
+        </div>
+
+        <!-- Info Summary -->
+        <div class="alert alert-info" data-testid="info-summary">
+          <i class="fas fa-info-circle"></i>
+          Menampilkan {{ filteredStok.length }} dari {{ stok.length }} bahan ajar
+        </div>
+
+        <!-- Table Stok -->
+        <div class="table-container">
+          <table v-if="filteredStok.length > 0">
+            <thead>
+              <tr>
+                <th @click="sortByColumn('kode')" data-testid="th-kode">
+                  Kode <i class="fas fa-sort"></i>
+                </th>
+                <th @click="sortByColumn('judul')" data-testid="th-judul">
+                  Judul <i class="fas fa-sort"></i>
+                </th>
+                <th>Kategori</th>
+                <th>UT-Daerah</th>
+                <th>Lokasi Rak</th>
+                <th @click="sortByColumn('harga')" data-testid="th-harga">
+                  Harga <i class="fas fa-sort"></i>
+                </th>
+                <th @click="sortByColumn('qty')" data-testid="th-qty">
+                  Stok <i class="fas fa-sort"></i>
+                </th>
+                <th>Safety</th>
+                <th>Status</th>
+                <th>Catatan</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in filteredStok" :key="item.id" :data-testid="'row-' + item.kode">
+                <td><strong>{{ item.kode }}</strong></td>
+                <td>{{ item.judul }}</td>
+                <td>{{ item.kategori }}</td>
+                <td>{{ item.upbjj }}</td>
+                <td>{{ item.lokasiRak }}</td>
+                <td>Rp {{ formatRupiah(item.harga) }}</td>
+                <td><strong>{{ item.qty }}</strong></td>
+                <td>{{ item.safety }}</td>
+                <td>
+                  <span 
+                    :class="['status-badge', getStatusClass(item)]"
+                    :data-testid="'status-' + item.kode">
+                    <i :class="getStatusIcon(item)"></i>
+                    {{ getStatusText(item) }}
+                  </span>
+                </td>
+                <td><span v-html="item.catatanHTML"></span></td>
+                <td>
+                  <div class="flex gap-1">
+                    <button 
+                      @click="editBahanAjar(item)" 
+                      class="btn btn-warning btn-small"
+                      :data-testid="'btn-edit-' + item.kode">
+                      <i class="fas fa-edit"></i>
+                    </button>
+                    <button 
+                      @click="confirmDelete(item)" 
+                      class="btn btn-danger btn-small"
+                      :data-testid="'btn-delete-' + item.kode">
+                      <i class="fas fa-trash"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          
+          <div v-else class="empty-state">
+            <i class="fas fa-inbox"></i>
+            <p>Tidak ada data bahan ajar yang sesuai dengan filter</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div v-if="showDeleteModal" class="modal-overlay" @click.self="showDeleteModal = false">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3><i class="fas fa-exclamation-triangle"></i> Konfirmasi Hapus</h3>
+          <button @click="showDeleteModal = false" class="close-btn" data-testid="btn-close-modal">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+        <p>Apakah Anda yakin ingin menghapus bahan ajar berikut?</p>
+        <div v-if="itemToDelete" style="background: #f7fafc; padding: 1rem; border-radius: 10px; margin: 1rem 0;">
+          <p><strong>Kode:</strong> {{ itemToDelete.kode }}</p>
+          <p><strong>Judul:</strong> {{ itemToDelete.judul }}</p>
+          <p><strong>UT-Daerah:</strong> {{ itemToDelete.upbjj }}</p>
+        </div>
+        <div class="form-actions">
+          <button @click="deleteBahanAjar" class="btn btn-danger" data-testid="btn-confirm-delete">
+            <i class="fas fa-trash"></i> Ya, Hapus
+          </button>
+          <button @click="showDeleteModal = false" class="btn btn-secondary" data-testid="btn-cancel-delete">
+            <i class="fas fa-times"></i> Batal
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/dataBahanAjar.js"></script>
+  <script src="js/stok-app.js"></script>
+</body>
+</html> 

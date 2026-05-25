@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tracking Delivery Order - SITTA</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body>
+  <div id="app">
+    <div class="container">
+      <!-- Header -->
+      <div class="header">
+        <h1><i class="fas fa-truck"></i> Tracking Delivery Order</h1>
+        <a href="index.html" class="back-button" data-testid="back-button">
+          <i class="fas fa-home"></i> Kembali ke Beranda
+        </a>
+      </div>
+
+      <div class="main-card">
+        <!-- Alert -->
+        <div v-if="alert.show" :class="['alert', 'alert-' + alert.type]" data-testid="alert-message">
+          <i :class="alert.type === 'success' ? 'fas fa-check-circle' : 'fas fa-exclamation-circle'"></i>
+          {{ alert.message }}
+        </div>
+
+        <!-- Form Tambah Delivery Order -->
+        <div class="form-section">
+          <h3><i class="fas fa-plus-circle"></i> Buat Delivery Order Baru</h3>
+          
+          <form @submit.prevent="createDeliveryOrder">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Nomor DO</label>
+                <input 
+                  type="text" 
+                  :value="generateDONumber()" 
+                  disabled
+                  data-testid="input-do-number"
+                  style="background: #f7fafc; font-weight: 700; color: #667eea;">
+                <small style="color: #718096;">Nomor DO akan digenerate otomatis</small>
+              </div>
+              
+              <div class="form-group">
+                <label>NIM *</label>
+                <input 
+                  type="text" 
+                  v-model="form.nim" 
+                  placeholder="Contoh: 123456789"
+                  required
+                  data-testid="input-nim"
+                  pattern="[0-9]+"
+                  minlength="9"
+                  maxlength="12">
+              </div>
+              
+              <div class="form-group">
+                <label>Nama Lengkap *</label>
+                <input 
+                  type="text" 
+                  v-model="form.nama" 
+                  placeholder="Contoh: Rina Wulandari"
+                  required
+                  data-testid="input-nama">
+              </div>
+              
+              <div class="form-group">
+                <label>Ekspedisi *</label>
+                <select v-model="form.ekspedisi" required data-testid="input-ekspedisi">
+                  <option value="">Pilih Ekspedisi</option>
+                  <option v-for="eks in ekspedisiList" :key="eks" :value="eks">{{ eks }}</option>
+                </select>
+              </div>
+              
+              <div class="form-group">
+                <label>Paket Bahan Ajar *</label>
+                <select v-model="form.paket" required @change="onPaketChange" data-testid="input-paket">
+                  <option value="">Pilih Paket</option>
+                  <option v-for="paket in paketList" :key="paket.id" :value="paket.id">
+                    {{ paket.id }} - {{ paket.nama }}
+                  </option>
+                </select>
+              </div>
+              
+              <div class="form-group">
+                <label>Tanggal Kirim *</label>
+                <input 
+                  type="date" 
+                  v-model="form.tanggalKirim" 
+                  required
+                  data-testid="input-tanggal"
+                  :max="today">
+              </div>
+              
+              <div class="form-group" v-if="selectedPaket">
+                <label>Total Harga</label>
+                <input 
+                  type="text" 
+                  :value="'Rp ' + formatRupiah(selectedPaket.harga)" 
+                  disabled
+                  data-testid="input-total"
+                  style="background: #f7fafc; font-weight: 700; color: #48bb78;">
+              </div>
+            </div>
+            
+            <!-- Detail Paket -->
+            <div v-if="selectedPaket" class="paket-detail" data-testid="paket-detail">
+              <h4><i class="fas fa-box"></i> Detail Isi Paket</h4>
+              <ul>
+                <li v-for="(item, index) in selectedPaket.isi" :key="index">
+                  <i class="fas fa-book"></i> {{ item.kode }} - {{ item.judul }}
+                </li>
+              </ul>
+            </div>
+            
+            <div class="form-actions mt-3">
+              <button type="submit" class="btn btn-success" data-testid="btn-create-do">
+                <i class="fas fa-paper-plane"></i> Buat Delivery Order
+              </button>
+              <button type="button" @click="resetForm" class="btn btn-secondary" data-testid="btn-reset-form">
+                <i class="fas fa-redo"></i> Reset Form
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Info Summary -->
+<div class="alert alert-info" data-testid="info-summary">
+  <i class="fas fa-info-circle"></i>
+  Total {{ totalDO }} delivery order terdaftar
+</div>
+
+<!-- Search Tracking -->
+<div class="form-section">
+  <h3>
+    <i class="fas fa-search"></i>
+    Cari Tracking Delivery Order
+  </h3>
+
+  <div class="form-group">
+    <input
+      type="text"
+      v-model="searchQuery"
+      placeholder="Cari Nomor DO, NIM, Nama, Ekspedisi, atau Status..."
+      data-testid="input-search-tracking"
+      class="search-input">
+  </div>
+</div>
+
+<!-- List Delivery Orders -->
+<div class="card-list">
+
+  <!-- CARD -->
+  <div
+    v-for="[doNumber, data] in filteredTrackingData"
+    :key="doNumber"
+    class="do-card"
+    :data-testid="'do-card-' + doNumber">
+
+    <!-- Header -->
+    <div class="do-header">
+      <div>
+        <div class="do-number">
+          {{ doNumber }}
+        </div>
+
+        <div
+          class="status-badge"
+          :class="getStatusBadgeClass(data.status)">
+
+          <i :class="getStatusIcon(data.status)"></i>
+          {{ data.status }}
+        </div>
+      </div>
+
+      <!-- Delete Button -->
+      <button
+        @click="confirmDelete(doNumber, data)"
+        class="btn btn-danger btn-small"
+        :data-testid="'btn-delete-' + doNumber">
+
+        <i class="fas fa-trash"></i>
+      </button>
+    </div>
+
+    <!-- Info -->
+    <div class="do-info">
+
+      <div class="info-row">
+        <i class="fas fa-id-card"></i>
+        <span class="info-label">NIM:</span>
+        <span>{{ data.nim }}</span>
+      </div>
+
+      <div class="info-row">
+        <i class="fas fa-user"></i>
+        <span class="info-label">Nama:</span>
+        <span>{{ data.nama }}</span>
+      </div>
+
+      <div class="info-row">
+        <i class="fas fa-shipping-fast"></i>
+        <span class="info-label">Ekspedisi:</span>
+        <span>{{ data.ekspedisi }}</span>
+      </div>
+
+      <div class="info-row">
+        <i class="fas fa-box"></i>
+        <span class="info-label">Paket:</span>
+        <span>{{ data.paket }}</span>
+      </div>
+
+      <div class="info-row">
+        <i class="fas fa-calendar"></i>
+        <span class="info-label">Tgl Kirim:</span>
+        <span>{{ formatDate(data.tanggalKirim) }}</span>
+      </div>
+
+      <div class="info-row">
+        <i class="fas fa-money-bill-wave"></i>
+        <span class="info-label">Total:</span>
+
+        <span
+          style="
+            font-weight: 700;
+            color: #48bb78;
+          ">
+          Rp {{ formatRupiah(data.total) }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Detail Paket -->
+    <div
+      class="paket-detail"
+      v-if="getPaketDetail(data.paket)">
+
+      <h4>
+        <i class="fas fa-box-open"></i>
+        Isi Paket
+      </h4>
+
+      <ul>
+        <li
+          v-for="(item, index) in getPaketDetail(data.paket).isi"
+          :key="index">
+
+          <i class="fas fa-book"></i>
+          {{ item.kode }} - {{ item.judul }}
+        </li>
+      </ul>
+    </div>
+
+    <!-- Timeline -->
+    <div
+      class="do-timeline"
+      v-if="data.perjalanan && data.perjalanan.length > 0">
+
+      <h4>
+        <i class="fas fa-route"></i>
+        Riwayat Perjalanan
+      </h4>
+
+      <div
+        class="timeline-item"
+        v-for="(step, index) in data.perjalanan"
+        :key="index">
+
+        <div class="timeline-dot"></div>
+
+        <div class="timeline-content">
+          <div class="timeline-time">
+            {{ step.waktu }}
+          </div>
+
+          <div class="timeline-text">
+            {{ step.keterangan }}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EMPTY -->
+  <div
+    v-if="filteredTrackingData.length === 0"
+    class="empty-state">
+
+    <i class="fas fa-inbox"></i>
+
+    <p>
+      Delivery Order tidak ditemukan
+    </p>
+  </div>
+</div>
+
+    <!-- Delete Confirmation Modal -->
+    <div v-if="showDeleteModal" class="modal-overlay" @click.self="showDeleteModal = false">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3><i class="fas fa-exclamation-triangle"></i> Konfirmasi Hapus</h3>
+          <button @click="showDeleteModal = false" class="close-btn" data-testid="btn-close-modal">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+        <p>Apakah Anda yakin ingin menghapus delivery order berikut?</p>
+        <div v-if="itemToDelete" style="background: #f7fafc; padding: 1rem; border-radius: 10px; margin: 1rem 0;">
+          <p><strong>Nomor DO:</strong> {{ itemToDelete.doNumber }}</p>
+          <p><strong>Nama:</strong> {{ itemToDelete.data.nama }}</p>
+          <p><strong>NIM:</strong> {{ itemToDelete.data.nim }}</p>
+        </div>
+        <div class="form-actions">
+          <button @click="deleteDeliveryOrder" class="btn btn-danger" data-testid="btn-confirm-delete">
+            <i class="fas fa-trash"></i> Ya, Hapus
+          </button>
+          <button @click="showDeleteModal = false" class="btn btn-secondary" data-testid="btn-cancel-delete">
+            <i class="fas fa-times"></i> Batal
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/dataBahanAjar.js"></script>
+  <script src="js/tracking-app.js"></script>
+</body>
+</html>
